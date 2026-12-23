@@ -62,8 +62,9 @@ sievec /usr/lib/dovecot/sieve/report-spam.sieve
 sievec /usr/lib/dovecot/sieve/report-ham.sieve
 doveadm reload
 
-python3 ci/fake-backend.py /tmp/requests &
-sleep 2
+python3 ci/fake-backend.py /tmp/requests > /tmp/backend &
+for _ in $(seq 50); do grep -q ready /tmp/backend && break; sleep 0.2; done
+sleep 1    # doveadm reload returns before the listeners are back
 python3 - <<'P' || { tail -n 20 /tmp/dovecot.log; exit 1; }
 import imaplib
 import pathlib
@@ -84,19 +85,24 @@ def move(box, target):
     ok(imap.close())
 
 
-for box in ("Junk", "Other"):
+for box in ("Junk", "Other", "Trash"):
     imap.create(box)
 ok(imap.append("INBOX", None, None, b"Subject: moved\r\n\r\nHello\r\n"))
 move("INBOX", "Other")              # between other folders: no report
 move("Other", "Junk")               # into Junk: report
 move("Junk", "INBOX")               # out of Junk: revoke
 ok(imap.append("Junk", None, None, b"Subject: saved\r\n\r\nHello\r\n"))
+ok(imap.select("Junk"))
+ok(imap.uid("COPY", "1:*", "Junk"))  # within Junk: no revoke
+ok(imap.close())
+move("Junk", "Trash")               # deleted spam: no revoke
 imap.logout()
 time.sleep(1)
 
 log = pathlib.Path("/tmp/requests")
 got = log.read_text().splitlines() if log.exists() else []
-want = ["/report ci-token moved", "/revoke ci-token moved", "/report ci-token saved"]
+want = ["/report ci-token moved", "/revoke ci-token moved", "/report ci-token saved",
+        "/report ci-token saved"]          # the copy within Junk
 if got != want:
     sys.exit(f"FAIL: requests {got}, want {want}")
 P

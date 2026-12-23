@@ -195,7 +195,7 @@ configuration loads SpamCop, which mails the message to spamcop.net.
 | User moves a message | Request |
 |---|---|
 | into `Junk` | `POST /report` |
-| out of `Junk` | `POST /revoke` |
+| out of `Junk`, but not to the trash | `POST /revoke` |
 
 It needs `curl` and Dovecot's sieve plugins (`dovecot-sieve` on Debian). These steps are
 for Dovecot 2.4. On 2.3, copy `90-drp-sieve-2.3.conf` to
@@ -215,6 +215,10 @@ sievec /usr/lib/dovecot/sieve/report-spam.sieve
 sievec /usr/lib/dovecot/sieve/report-ham.sieve
 doveadm reload
 ```
+
+`report-ham.sieve` knows the trash as `Trash`, `Deleted Items` or `Deleted Messages`. If
+yours has another name, add it there first. Otherwise every spam message a user deletes
+from `Junk` is reported as ham.
 
 `drp-report` always exits with 0, so a failed report never blocks the move. The
 `eilandert/dovecot` image has all of this built in.

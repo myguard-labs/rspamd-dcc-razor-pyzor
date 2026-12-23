@@ -24,7 +24,8 @@ rspamadm configtest
 rspamadm configdump dcc_razor_pyzor | grep -q ci-token \
     || { echo "FAIL: rspamd does not read local.d/dcc_razor_pyzor.conf"; exit 1; }
 
-python3 ci/fake-backend.py /tmp/requests &
+python3 ci/fake-backend.py /tmp/requests > /tmp/backend &
+for _ in $(seq 50); do grep -q ready /tmp/backend && break; sleep 0.2; done
 mkdir -p /run/rspamd && chown _rspamd:_rspamd /run/rspamd
 rspamd -u _rspamd -g _rspamd
 printf 'From: a@example.org\nTo: b@example.org\nSubject: test\n\nHello\n' > /tmp/m.eml

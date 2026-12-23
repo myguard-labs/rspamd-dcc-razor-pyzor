@@ -24,4 +24,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-http.server.ThreadingHTTPServer(("127.0.0.1", 8077), Handler).serve_forever()
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 8077), Handler)
+print("ready", flush=True)
+server.serve_forever()
