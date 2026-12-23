@@ -48,6 +48,7 @@ ENV GOZER_HOST=0.0.0.0 \
     GOZER_MAX_CONCURRENT=8
 
 COPY --from=build /out/gozer /usr/local/bin/gozer
+COPY gozer/LICENSE gozer/LICENSE.DCC /usr/share/doc/gozer/
 
 # gozer HTTP endpoint queried by the external rspamd plugin. Reachable on the
 # docker network only — do NOT publish to the host (see docker-compose).
