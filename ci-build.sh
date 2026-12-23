@@ -11,6 +11,7 @@
 #   lint   — shellcheck (shell) + gofmt + go vet + luacheck (rspamd lua plugin)
 #   unit   — go test (HTTP layer + config + cache + DCC parse; razor/pyzor
 #            networks are not contacted — gazor/gyzor have their own suites)
+#            + prove (SpamAssassin plugin against a fake local backend)
 #   docker — build the image, run it, smoke-test the HTTP API, clean up
 #            (needs docker + the eilandert/debian-base image + deb.myguard.nl).
 #            Enabled when docker is present; force-skip with DRP_CI_DOCKER=0.
@@ -54,6 +55,11 @@ run_unit() {
     if command -v go >/dev/null; then
         go_ test ./... || rc=1
     else skip "go not installed"; fi
+
+    note "unit (SpamAssassin plugin)"
+    if perl -MMail::SpamAssassin -e1 2>/dev/null; then
+        prove ci/spamassassin.t || rc=1
+    else skip "Mail::SpamAssassin not installed"; fi
 }
 
 run_docker() {

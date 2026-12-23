@@ -1,0 +1,49 @@
+# DCC, Razor and Pyzor through the gozer backend: settings, rules and scores.
+# local.cf is read after this file, so overrides can go there.
+
+ifplugin Mail::SpamAssassin::Plugin::DccRazorPyzor
+
+# Base URL of the backend, without /check.
+drp_url         http://127.0.0.1:8077
+# Must equal the backend's GOZER_TOKEN. Keep this file unreadable for other users.
+drp_token       change-me
+# Seconds for the whole request; keep it above GOZER_BACKEND_TIMEOUT (6).
+drp_timeout     8
+# Bytes; larger messages are skipped. The backend itself stops at 8 MiB.
+drp_max_size    1048576
+
+full     DRP_DCC_BULK  eval:check_drp_dcc()
+describe DRP_DCC_BULK  DCC reports the message body as bulk
+tflags   DRP_DCC_BULK  net autolearn_body
+priority DRP_DCC_BULK  20
+
+full     DRP_RAZOR     eval:check_drp_razor()
+describe DRP_RAZOR     Razor signature match
+tflags   DRP_RAZOR     net autolearn_body
+priority DRP_RAZOR     20
+
+# The argument is the lowest number of Pyzor reports that counts as a hit.
+full     DRP_PYZOR     eval:check_drp_pyzor('5')
+describe DRP_PYZOR     Pyzor reports the message above sighting threshold
+tflags   DRP_PYZOR     net autolearn_body
+priority DRP_PYZOR     20
+
+# Same scores as the stock DCC_CHECK, RAZOR2_CHECK and PYZOR_CHECK rules. Columns:
+# plain, network tests, Bayes, Bayes + network tests.
+score    DRP_DCC_BULK  0 1.1   0 1.1
+score    DRP_RAZOR     0 1.729 0 0.922
+score    DRP_PYZOR     0 1.985 0 1.392
+
+endif
+
+# The stock plugins query the same networks. Leaving them on would score the same
+# evidence twice and send every report twice.
+ifplugin Mail::SpamAssassin::Plugin::DCC
+use_dcc 0
+endif
+ifplugin Mail::SpamAssassin::Plugin::Razor2
+use_razor2 0
+endif
+ifplugin Mail::SpamAssassin::Plugin::Pyzor
+use_pyzor 0
+endif
