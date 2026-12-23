@@ -259,7 +259,7 @@ Set these as environment variables on the container.
 | `GOZER_TOKEN`, `GOZER_TOKEN_FILE` | none | Shared secret. Required. |
 | `GOZER_HOST`, `GOZER_PORT` | `0.0.0.0`, `8077` | Listen address. |
 | `GOZER_BACKEND_TIMEOUT` | `6` | Seconds to wait for each network. Keep the timeout in the mail filter (8) above it. |
-| `GOZER_MAX_CONCURRENT` | number of CPUs | Requests handled at once. Others wait up to the backend timeout, then get a 503. |
+| `GOZER_MAX_CONCURRENT` | `8` | Requests handled at once. Others wait up to the backend timeout, then get a 503. |
 | `GOZER_CACHE_TTL` | `300` | Seconds to keep a verdict. `0` turns the cache off. |
 | `GOZER_CACHE_SIZE` | `4096` | Verdicts kept in memory. |
 | `GOZER_REDIS_URL` | none | Shares the cache between backends, e.g. `redis://valkey:6379/5`. |
@@ -303,9 +303,9 @@ curl --data-binary @message.eml -H "X-DRP-Token: $TOKEN" http://127.0.0.1:8077/c
 - `dcc.action` is `reject` for bulk mail, `accept` if the DCC server whitelists the
   message, and otherwise `unknown`. `bulk` is DCC's count for the body. It is null for
   a whitelisted message, one without a body, or a failed lookup.
-- A network that did not answer looks the same as one that found nothing. The
-  difference is in the log and in `gozer_backend_error_total`. Such a verdict is not
-  cached.
+- If Razor or Pyzor does not answer, the result looks the same as when it found
+  nothing. For DCC, `bulk` is then null. The log and `gozer_backend_error_total` show
+  which network failed. A verdict with a failed lookup is not cached.
 - Errors are `401` for a wrong token, `503` for a busy server or a missing
   `GOZER_TOKEN`, and `400` for an empty or oversized body.
 

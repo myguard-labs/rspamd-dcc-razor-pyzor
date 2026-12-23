@@ -41,8 +41,11 @@ LABEL maintainer="Thijs Eilander <eilander@myguard.nl>"
 # The image has no writable state: /check works anonymously; for /report supply
 # RAZOR_USER/RAZOR_PASS (or their _FILE forms) — obtain an anonymous razor
 # credential with `gozer razor-register`.
+# gozer's own default for GOZER_MAX_CONCURRENT is the CPU count. Checks mostly wait
+# for the network, so on a small host that would leave mail queueing for a slot.
 ENV GOZER_HOST=0.0.0.0 \
-    GOZER_PORT=8077
+    GOZER_PORT=8077 \
+    GOZER_MAX_CONCURRENT=8
 
 COPY --from=build /out/gozer /usr/local/bin/gozer
 
