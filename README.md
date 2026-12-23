@@ -36,6 +36,7 @@ mail goes through.
 git clone https://github.com/myguard-labs/rspamd-dcc-razor-pyzor.git
 cd rspamd-dcc-razor-pyzor/docker
 mkdir -p secrets
+chmod 0700 secrets                    # keeps other users on this host out
 openssl rand -hex 32 > secrets/drp_token.txt
 chmod 0644 secrets/drp_token.txt      # gozer runs as uid 65532 and must read it
 docker compose up -d
@@ -87,7 +88,8 @@ service names, put the container's IP address in `url`.
 
 ### 2b. SpamAssassin
 
-From the root of the repository (`/etc/mail/spamassassin` on some systems):
+From the root of the repository. Some systems use `/etc/mail/spamassassin` instead
+of `/etc/spamassassin`.
 
 ```bash
 cp spamassassin/DccRazorPyzor.pm       /etc/spamassassin/
@@ -114,7 +116,8 @@ that loads SpamAssassin's configuration must be able to:
 | `spamd -u debian-spamd` | `debian-spamd` |
 | amavis | the group of the amavis account |
 
-Check the configuration, restart `spamd` or amavis, and try a message:
+Check the configuration, restart `spamd` or amavis, and try a message. Run these
+commands as root or as an account that can read `dcc_razor_pyzor.cf`:
 
 ```bash
 spamassassin --lint
@@ -124,7 +127,8 @@ spamassassin -D drp -t < message.eml 2>&1 | grep drp:
 
 `dcc_razor_pyzor.cf` switches off the stock DCC, Razor2 and Pyzor plugins.
 Otherwise the same evidence would score twice. To keep one of them, set for example
-`use_razor2 1` in `local.cf` and give `DRP_RAZOR` a score of 0.
+`use_razor2 1` in `local.cf` and give `DRP_RAZOR` a score of 0. `--report` and
+`--revoke` then reach that network twice.
 
 The plugin uses only modules that come with Perl and SpamAssassin. It is tested
 with SpamAssassin 4.0.0 and 4.0.1.
@@ -174,7 +178,7 @@ spamassassin --report < spam.eml
 spamassassin --revoke < ham.eml
 ```
 
-These commands also run SpamAssassin's other reporting plugins. The stock
+Run them as an account that can read `dcc_razor_pyzor.cf`. These commands also run SpamAssassin's other reporting plugins. The stock
 configuration loads SpamCop, which mails the message to spamcop.net.
 
 ### From Dovecot
@@ -207,8 +211,10 @@ doveadm reload
 
 ## Identities
 
-Checking works anonymously on all three networks. You need an identity to report to
-Razor, or if a server operator gave you an account.
+Checking works anonymously on all three networks. Reporting to Razor needs an
+identity. If a server operator gave you an account, set it up here too.
+
+Run the `docker compose` commands in this README from the `docker/` directory.
 
 **Razor.** Register once, then pass the result to the container as `RAZOR_USER` and
 `RAZOR_PASS`:
@@ -341,9 +347,7 @@ gozer is a Git submodule, so fetch it first:
 git submodule update --init
 docker build -f docker/Dockerfile-deb -t eilandert/rspamd-dcc-razor-pyzor:latest docker/
 
-./ci-build.sh lint             # shell, Go and Lua linters
-./ci-build.sh unit             # Go tests and the SpamAssassin plugin tests
-prove ci/spamassassin.t        # the SpamAssassin plugin only
+prove ci/spamassassin.t        # tests for the SpamAssassin plugin
 ```
 
 The SpamAssassin tests run the plugin in a real SpamAssassin against a fake backend
