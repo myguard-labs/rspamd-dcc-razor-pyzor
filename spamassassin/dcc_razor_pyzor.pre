@@ -1,0 +1,3 @@
+# Loads the DCC/Razor/Pyzor plugin. SpamAssassin reads *.pre before *.cf, and
+# resolves the file name relative to this directory.
+loadplugin Mail::SpamAssassin::Plugin::DccRazorPyzor DccRazorPyzor.pm

@@ -2,7 +2,7 @@ name: ci
 # The Go backend (gozer) has moved to its own repo, github.com/myguard-labs/gozer,
 # and is built/vetted/tested by that repo's CI. It is pulled in here as the
 # docker/gozer submodule. This workflow covers only what this repo owns: the
-# rspamd lua plugin. The full image build + HTTP smoke test lives in
+# rspamd lua plugin and the SpamAssassin perl plugin. The full image build + HTTP smoke test lives in
 # docker.yml (workflow_dispatch — needs the base image + deb.myguard.nl).
 on:
   push:
@@ -21,3 +21,17 @@ jobs:
         # luacheck is not reliably apt-installable on the runner; use the
         # purpose-built image (reads the repo .luacheckrc).
         run: docker run --rm -v "$PWD":/data -w /data pipelinecomponents/luacheck:latest luacheck rspamd/plugins/
+
+  spamassassin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Install SpamAssassin
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends spamassassin
+      - name: Plugin tests
+        run: prove ci/spamassassin.t
