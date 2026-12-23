@@ -3,7 +3,7 @@ name: ci
 # and is built/vetted/tested by that repo's CI. It is pulled in here as the
 # docker/gozer submodule. This workflow covers only what this repo owns: the
 # rspamd lua plugin and the SpamAssassin perl plugin. The full image build + HTTP smoke test lives in
-# docker.yml (workflow_dispatch — needs the base image + deb.myguard.nl).
+# docker.yml (workflow_dispatch).
 on:
   push:
     branches: [master, main]

@@ -13,7 +13,7 @@
 #            networks are not contacted — gazor/gyzor have their own suites)
 #            + prove (SpamAssassin plugin against a fake local backend)
 #   docker — build the image, run it, smoke-test the HTTP API, clean up
-#            (needs docker + the eilandert/debian-base image + deb.myguard.nl).
+#            (needs docker, curl and the docker/gozer submodule).
 #            Enabled when docker is present; force-skip with DRP_CI_DOCKER=0.
 #
 # Usage:  ./ci-build.sh [lint|unit|docker|all]   (default: all)
@@ -67,40 +67,65 @@ run_docker() {
     if [ "${DRP_CI_DOCKER:-1}" = "0" ] || ! command -v docker >/dev/null; then
         skip "docker disabled or absent"; return
     fi
-    local img="drp-ci:test" name="drp-ci-$$" tok="ci-token-$$"
+    command -v curl >/dev/null || { skip "curl not installed"; return; }
+    local img="drp-ci:test" tok="ci-token-$$"
+    # Not local: the EXIT trap also runs when `set -e` ends the script here.
+    name="drp-ci-$$"
     docker build -f docker/Dockerfile-deb -t "$img" docker/ || { rc=1; return; }
-    docker rm -f "$name" >/dev/null 2>&1 || true
-    docker run -d --name "$name" -e GOZER_TOKEN="$tok" "$img" >/dev/null
-    trap 'docker rm -f "$name" >/dev/null 2>&1 || true' RETURN
+    trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+    # The backends point at a closed local port: this check must not query the
+    # public DCC, Razor and Pyzor networks.
+    docker run -d --name "$name" --read-only -p 127.0.0.1::8077 \
+        -e GOZER_TOKEN="$tok" -e GOZER_BACKEND_TIMEOUT=2 \
+        -e DCC_SERVERS=127.0.0.1:1 -e GYZOR_SERVERS=127.0.0.1:1 \
+        -e GAZOR_DISCOVERY=127.0.0.1:1 "$img" >/dev/null \
+        || { echo "FAIL: container did not start"; rc=1; return; }
 
-    # wait for health
-    for _ in $(seq 1 30); do
-        [ "$(docker inspect -f '{{.State.Health.Status}}' "$name" 2>/dev/null)" = healthy ] && break
+    local addr url i
+    addr=$(docker port "$name" 8077/tcp | head -n1) || true
+    url="http://$addr"
+    for i in $(seq 1 30); do
+        curl -fs -m 5 -o /dev/null "$url/health" && break
+        if [ "$i" -eq 30 ]; then
+            echo "FAIL: no answer on /health"
+            docker logs "$name" 2>&1 | tail -n 20
+            rc=1; return
+        fi
         sleep 1
     done
-    local h; h=$(docker inspect -f '{{.State.Health.Status}}' "$name" 2>/dev/null || echo none)
-    [ "$h" = healthy ] || { echo "FAIL: container not healthy ($h)"; rc=1; }
 
-    # gozer must run as non-root, and be the Go binary (not python/perl)
-    docker exec "$name" sh -c 'id drp >/dev/null' || { echo "FAIL: no drp user"; rc=1; }
-    docker exec "$name" gozer version >/dev/null \
-        || { echo "FAIL: gozer binary missing/broken"; rc=1; }
-    # the image must no longer ship the per-message fork tooling: python3 (the
-    # old Python implementation + pyzor) gone, and neither the razor nor pyzor apt package
-    # installed. perl-base stays — it is base-essential, unrelated to razor.
-    docker exec "$name" sh -c '! command -v python3 >/dev/null' \
-        || { echo "FAIL: python3 still present (should be gone)"; rc=1; }
-    docker exec "$name" sh -c 'for p in razor pyzor; do dpkg -s "$p" >/dev/null 2>&1 && exit 1; done; exit 0' \
-        || { echo "FAIL: razor/pyzor apt package still installed"; rc=1; }
+    # The image is distroless: one static binary, no shell, not root.
+    docker exec "$name" /usr/local/bin/gozer health \
+        || { echo "FAIL: gozer health"; rc=1; }
+    docker exec "$name" /usr/local/bin/gozer version >/dev/null \
+        || { echo "FAIL: gozer version"; rc=1; }
+    local user; user=$(docker inspect -f '{{.Config.User}}' "$name")
+    [ "$user" = nonroot ] || { echo "FAIL: image user is '$user' (want nonroot)"; rc=1; }
+    if docker exec "$name" /bin/sh -c : >/dev/null 2>&1; then
+        echo "FAIL: the image contains a shell"; rc=1
+    fi
 
-    _ec() { docker exec "$name" sh -c "$1"; }
-    local c
-    c=$(_ec "printf x | curl -s -o /dev/null -w '%{http_code}' --data-binary @- http://127.0.0.1:8077/check")
-    [ "$c" = 401 ] || { echo "FAIL: no-token /check = $c (want 401)"; rc=1; }
-    c=$(_ec "printf 'Subject: t\n\nhi\n' | curl -s -o /dev/null -w '%{http_code}' -H 'X-DRP-Token: $tok' --data-binary @- http://127.0.0.1:8077/check")
-    [ "$c" = 200 ] || { echo "FAIL: token /check = $c (want 200)"; rc=1; }
-    c=$(_ec "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8077/health")
-    [ "$c" = 200 ] || { echo "FAIL: /health = $c"; rc=1; }
+    # expect <status> <description> <curl args...>
+    expect() {
+        local want_code="$1" what="$2" code; shift 2
+        code=$(curl -s -m 20 -o /dev/null -w '%{http_code}' "$@") || true
+        [ "$code" = "$want_code" ] \
+            || { echo "FAIL: $what = $code (want $want_code)"; rc=1; }
+    }
+    local msg=$'Subject: t\n\nhi\n'
+    expect 200 "/health" "$url/health"
+    expect 401 "/check without token" --data-binary "$msg" "$url/check"
+    expect 401 "/check with a wrong token" -H 'X-DRP-Token: wrong' \
+        --data-binary "$msg" "$url/check"
+    expect 400 "/check with an empty body" -H "X-DRP-Token: $tok" \
+        --data-binary '' "$url/check"
+    expect 200 "/check" -H "X-DRP-Token: $tok" --data-binary "$msg" "$url/check"
+
+    # Unreachable networks must read as "no hit", not as an error or a hit.
+    local body want_body
+    want_body='{"dcc":{"action":"unknown","bulk":null},"razor":{"hit":false},"pyzor":{"count":0,"wl":0}}'
+    body=$(curl -s -m 20 -H "X-DRP-Token: $tok" --data-binary "$msg" "$url/check") || true
+    [ "$body" = "$want_body" ] || { echo "FAIL: /check body = $body"; rc=1; }
     echo "   docker integration checks done"
 }
 
