@@ -258,7 +258,7 @@ Set these as environment variables on the container.
 |---|---|---|
 | `GOZER_TOKEN`, `GOZER_TOKEN_FILE` | none | Shared secret. Required. |
 | `GOZER_HOST`, `GOZER_PORT` | `0.0.0.0`, `8077` | Listen address. |
-| `GOZER_BACKEND_TIMEOUT` | `6` | Seconds to wait for each network. Keep the timeout in the mail filter (8) above it. |
+| `GOZER_BACKEND_TIMEOUT` | `6` | Seconds for all three lookups together, which run at the same time. Keep the timeout in the mail filter (8) above it. |
 | `GOZER_MAX_CONCURRENT` | `8` | Requests handled at once. Others wait up to the backend timeout, then get a 503. |
 | `GOZER_CACHE_TTL` | `300` | Seconds to keep a verdict. `0` turns the cache off. |
 | `GOZER_CACHE_SIZE` | `4096` | Verdicts kept in memory. |
@@ -306,8 +306,8 @@ curl --data-binary @message.eml -H "X-DRP-Token: $TOKEN" http://127.0.0.1:8077/c
 - If Razor or Pyzor does not answer, the result looks the same as when it found
   nothing. For DCC, `bulk` is then null. The log and `gozer_backend_error_total` show
   which network failed. A verdict with a failed lookup is not cached.
-- Errors are `401` for a wrong token, `503` for a busy server or a missing
-  `GOZER_TOKEN`, and `400` for an empty or oversized body.
+- Errors are `400` for an empty body, `401` for a wrong token, `413` for a body over
+  8 MiB, and `503` for a busy server or a missing `GOZER_TOKEN`.
 
 `docker compose exec rspamd-drp /usr/local/bin/gozer stats` prints the metrics.
 
@@ -372,11 +372,15 @@ image went from 268 MB to 11 MB, a 5 MB download.
 ## Links
 
 - [Image on Docker Hub](https://hub.docker.com/r/eilandert/rspamd-dcc-razor-pyzor)
-- [Background article](https://deb.myguard.nl/2026/06/rspamd-dcc-razor-pyzor-docker-backend/)
+- [Background article](https://deb.myguard.nl/articles/rspamd-dcc-razor-pyzor/)
 - [dockerized](https://github.com/myguard-labs/dockerized), the repository that
   builds and publishes the image
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The gozer binary in the image also contains gazor and
-gyzor, which are GPLv3.
+GPLv3, see [LICENSE](LICENSE). Copyright (C) 2026 Thijs Eilander. gozer, gazor, gyzor
+and gdcc use the same licence. gdcc contains code ported from DCC; its notice is in
+[LICENSE.DCC](https://github.com/myguard-labs/gozer/blob/main/LICENSE.DCC). The image has
+both files in `/usr/share/doc/gozer/`.
+
+Versions before 23 December 2026 were published under the MIT licence.
