@@ -33,7 +33,7 @@ run_lint() {
     if command -v shellcheck >/dev/null; then
         # SC1091: env files are sourced at runtime; not available to follow here.
         # (gozer is the distroless entrypoint now — no s6/healthcheck shell.)
-        shellcheck -s sh -e SC1091 dovecot/drp-report || rc=1
+        shellcheck -s sh -e SC1091 dovecot/drp-report ci/*.sh || rc=1
     else skip "shellcheck not installed"; fi
 
     if command -v go >/dev/null; then

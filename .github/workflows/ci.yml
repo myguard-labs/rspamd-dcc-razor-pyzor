@@ -2,7 +2,8 @@ name: ci
 # The Go backend (gozer) has moved to its own repo, github.com/myguard-labs/gozer,
 # and is built/vetted/tested by that repo's CI. It is pulled in here as the
 # docker/gozer submodule. This workflow covers only what this repo owns: the
-# rspamd lua plugin and the SpamAssassin perl plugin. The full image build + HTTP smoke test lives in
+# rspamd lua plugin, the SpamAssassin perl plugin and the install steps for rspamd and
+# Dovecot. The full image build + HTTP smoke test lives in
 # docker.yml (workflow_dispatch).
 on:
   push:
@@ -15,8 +16,11 @@ permissions:
 jobs:
   lua:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: luacheck
         # luacheck is not reliably apt-installable on the runner; use the
         # purpose-built image (reads the repo .luacheckrc).
@@ -35,3 +39,23 @@ jobs:
           sudo apt-get install -y --no-install-recommends spamassassin
       - name: Plugin tests
         run: prove ci/spamassassin.t
+
+  install-steps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {test: rspamd, debian: trixie}
+          - {test: dovecot, debian: trixie}     # Dovecot 2.4
+          - {test: dovecot, debian: bookworm}   # Dovecot 2.3
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Follow the README in a real server
+        env:
+          TEST: ${{ matrix.test }}
+          DEBIAN: ${{ matrix.debian }}
+        run: docker run --rm -v "$PWD":/src:ro "debian:$DEBIAN-slim" sh "/src/ci/$TEST.sh"

@@ -1,0 +1,6 @@
+# Append this to /etc/rspamd/rspamd.conf.local. rspamd reads a local.d file only for a
+# module that has a section, and a plugin you add yourself has none. Without this the
+# plugin ignores its settings and tries 127.0.0.1:8077 without a token.
+dcc_razor_pyzor {
+  .include(try=true,priority=1,duplicate=merge) "$LOCAL_CONFDIR/local.d/dcc_razor_pyzor.conf"
+}

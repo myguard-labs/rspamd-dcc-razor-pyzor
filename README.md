@@ -65,7 +65,12 @@ cp rspamd/plugins/dcc_razor_pyzor.lua  /etc/rspamd/plugins/
 cp rspamd/local.d/dcc_razor_pyzor.conf /etc/rspamd/local.d/
 cp -n rspamd/local.d/groups.conf       /etc/rspamd/local.d/
 echo 'dofile("/etc/rspamd/plugins/dcc_razor_pyzor.lua")' >> /etc/rspamd/rspamd.local.lua
+cat rspamd/rspamd.conf.local >> /etc/rspamd/rspamd.conf.local
 ```
+
+Do not skip the last line. rspamd reads a `local.d` file only for a module that has a
+section in its configuration, and this adds the section. Without it, the plugin ignores
+your settings and tries `127.0.0.1:8077` without a token.
 
 If you already have a `local.d/groups.conf`, `cp -n` leaves it alone. Copy the
 `group "DRP"` block into it by hand, or the symbols will score 0.
@@ -77,9 +82,10 @@ url   = "http://rspamd-drp:8077/check";
 token = "the-shared-secret";
 ```
 
-Restart rspamd and try a message:
+Check that rspamd sees your address, restart it and try a message:
 
 ```bash
+rspamadm configdump dcc_razor_pyzor
 rspamc symbols message.eml
 ```
 
@@ -189,23 +195,30 @@ configuration loads SpamCop, which mails the message to spamcop.net.
 | User moves a message | Request |
 |---|---|
 | into `Junk` | `POST /report` |
-| out of `Junk` | `POST /revoke` |
+| out of `Junk`, but not to the trash | `POST /revoke` |
 
-It needs `curl` and Dovecot's sieve plugins. The configuration file uses Dovecot 2.3
-syntax; Dovecot 2.4 needs it rewritten.
+It needs `curl` and Dovecot's sieve plugins (`dovecot-sieve` on Debian). These steps are
+for Dovecot 2.4. On 2.3, copy `90-drp-sieve-2.3.conf` to
+`/etc/dovecot/conf.d/90-drp-sieve.conf` instead.
 
 ```bash
+mkdir -p /usr/lib/dovecot/sieve-pipe /usr/lib/dovecot/sieve
 install -m 0755 dovecot/drp-report /usr/lib/dovecot/sieve-pipe/drp-report
 cp dovecot/sieve/report-*.sieve    /usr/lib/dovecot/sieve/
-sievec /usr/lib/dovecot/sieve/report-spam.sieve
-sievec /usr/lib/dovecot/sieve/report-ham.sieve
 cp dovecot/90-drp-sieve.conf       /etc/dovecot/conf.d/
 
 # Sieve clears the environment, so drp-report reads its settings from a file.
 printf 'DRP_URL=http://rspamd-drp:8077\nDRP_TOKEN=the-shared-secret\n' > /etc/dovecot/drp.env
 
+# After copying the configuration: sievec needs it to know the pipe extension.
+sievec /usr/lib/dovecot/sieve/report-spam.sieve
+sievec /usr/lib/dovecot/sieve/report-ham.sieve
 doveadm reload
 ```
+
+`report-ham.sieve` knows the trash as `Trash`, `Deleted Items` or `Deleted Messages`. If
+yours has another name, add it there first. Otherwise every spam message a user deletes
+from `Junk` is reported as ham.
 
 `drp-report` always exits with 0, so a failed report never blocks the move. The
 `eilandert/dovecot` image has all of this built in.
@@ -354,6 +367,15 @@ prove ci/spamassassin.t        # tests for the SpamAssassin plugin
 
 The SpamAssassin tests run the plugin in a real SpamAssassin against a fake backend
 on 127.0.0.1. They need the `spamassassin` package and no network.
+
+`ci/rspamd.sh` and `ci/dovecot.sh` follow the install steps above in a real rspamd and
+Dovecot. They change `/etc`, so run them in a throwaway container:
+
+```bash
+docker run --rm -v "$PWD":/src:ro debian:trixie-slim sh /src/ci/rspamd.sh
+docker run --rm -v "$PWD":/src:ro debian:trixie-slim sh /src/ci/dovecot.sh    # Dovecot 2.4
+docker run --rm -v "$PWD":/src:ro debian:bookworm-slim sh /src/ci/dovecot.sh  # Dovecot 2.3
+```
 
 ## The Go rewrite: gazor, gyzor, gdcc, gozer
 
