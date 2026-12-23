@@ -1,7 +1,7 @@
 --[[
 dcc_razor_pyzor.lua — rspamd plugin that checks a message against the three
 classic collaborative-filtering networks (DCC, Razor, Pyzor) through a single
-local HTTP shim (spamcheck_shim.py).
+local HTTP shim (gozer).
 
 Why a shim instead of three native modules:
   * rspamd ships a native `dcc` module (talks to dccifd directly), but has no
@@ -28,7 +28,7 @@ local N = "dcc_razor_pyzor"
 -- Defaults; overridden by the matching section in local.d/.
 local settings = {
   url = "http://127.0.0.1:8077/check",
-  token = "",                       -- shared secret; must match the shim's SHIM_TOKEN
+  token = "",                       -- shared secret; must match gozer's GOZER_TOKEN
   timeout = 8.0,
   max_size = 1024 * 1024, -- don't ship messages larger than 1 MiB to the shim
   symbol_dcc = "DRP_DCC_BULK",

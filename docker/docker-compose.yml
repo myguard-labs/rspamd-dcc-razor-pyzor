@@ -32,17 +32,15 @@ services:
       # or, inline (less safe): GOZER_TOKEN: "change-me"
 
       # --- Identities (all optional) ----------------------------------------
-      # Precedence per network: explicit value > existing file in volume >
-      # anonymous. Every var also accepts a "<VAR>_FILE" form (Docker secrets).
+      # Precedence per network: explicit value > mounted file > anonymous.
+      # RAZOR_USER, RAZOR_PASS and DCC_CLIENT_PASSWD also accept a "<VAR>_FILE"
+      # form (Docker secrets).
       # DCC_CLIENT_ID: "1234567"
       # DCC_CLIENT_PASSWD_FILE: /run/secrets/dcc_pass
-      # Razor: register/link an account...
-      # RAZOR_REGISTER_USER: "you@example.com"
-      # RAZOR_REGISTER_PASS_FILE: /run/secrets/razor_pass
-      # ...or supply an account you already hold (skips registration):
+      # Razor account, needed for reporting. Create one with `gozer razor-register`:
       # RAZOR_USER: "you@example.com"
       # RAZOR_PASS_FILE: /run/secrets/razor_pass
-      # PYZOR_SERVERS: "public.pyzor.org:24441"
+      # GYZOR_SERVERS: "public.pyzor.org:24441"
 
     secrets:
       - drp_token
