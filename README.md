@@ -122,7 +122,7 @@ commands as root or as an account that can read `dcc_razor_pyzor.cf`:
 ```bash
 spamassassin --lint
 spamassassin -D drp -t < message.eml 2>&1 | grep drp:
-# dbg: drp: check answer: {"dcc":{"action":"unknown","bulk":null},"razor":{"hit":false},...
+# dbg: drp: check answer: {"dcc":{"action":"unknown","bulk":0},"razor":{"hit":false},...
 ```
 
 `dcc_razor_pyzor.cf` switches off the stock DCC, Razor2 and Pyzor plugins.
@@ -139,20 +139,21 @@ Both plugins use the same names:
 
 | Symbol | Hits when | rspamd | SpamAssassin | SpamAssassin with Bayes |
 |---|---|---:|---:|---:|
-| `DRP_DCC_BULK` | DCC's count for the body has reached "many" | 3.0 | 1.1 | 1.1 |
+| `DRP_DCC_BULK` | DCC's count for the body is high enough (see below) | 0.45 to 3.0 | 1.1 | 1.1 |
 | `DRP_RAZOR` | Razor knows the signature as spam | 1.0 | 1.729 | 0.922 |
 | `DRP_PYZOR` | Pyzor has at least 5 reports and no whitelist entry | 2.0 | 1.985 | 1.392 |
 
 DCC measures how widely a message was sent, not whether it is spam. A popular
 newsletter also reaches "many".
 
-**rspamd:** change the scores in `local.d/groups.conf` and the Pyzor threshold with
-`pyzor_count_threshold`. The plugin can also scale the DCC score by count
-(`dcc_bulk_threshold`, `dcc_score_min`), but gozer sends a count only from "many"
-(16777200) upwards. A DCC hit therefore always gets the full score.
+**rspamd:** the DCC score rises with the count. It starts at 1000
+(`dcc_bulk_threshold`) with 15% of the full score (`dcc_score_min`) and reaches the
+full score at 16777200, which DCC calls "many": it stops counting there. The scale is
+logarithmic, so 130,000 scores 1.73. Change the full scores in `local.d/groups.conf`
+and the Pyzor threshold with `pyzor_count_threshold`.
 
 **SpamAssassin:** the scores are those of the stock `DCC_CHECK`, `RAZOR2_CHECK` and
-`PYZOR_CHECK` rules. Override them in `local.cf`, which is read later:
+`PYZOR_CHECK` rules. `DRP_DCC_BULK` hits only at "many". Override the scores in `local.cf`, which is read later:
 
 ```
 score DRP_RAZOR 0 2.5 0 2.0
@@ -300,10 +301,11 @@ curl --data-binary @message.eml -H "X-DRP-Token: $TOKEN" http://127.0.0.1:8077/c
 ```
 
 - `dcc.action` is `reject` for bulk mail, `accept` if the DCC server whitelists the
-  message, and otherwise `unknown`. `bulk` is null unless the action is `reject`.
-- A network that did not answer looks the same as one that found nothing. The
-  difference is in the log and in `gozer_backend_error_total`. Such a verdict is not
-  cached.
+  message, and otherwise `unknown`. `bulk` is DCC's count for the body. It is null for
+  a whitelisted message, one without a body, or a failed lookup.
+- If Razor or Pyzor does not answer, the result looks the same as when it found
+  nothing. For DCC, `bulk` is then null. The log and `gozer_backend_error_total` show
+  which network failed. A verdict with a failed lookup is not cached.
 - Errors are `401` for a wrong token, `503` for a busy server or a missing
   `GOZER_TOKEN`, and `400` for an empty or oversized body.
 
