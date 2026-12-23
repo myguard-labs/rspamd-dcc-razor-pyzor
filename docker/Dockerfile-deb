@@ -11,7 +11,7 @@
 # Nothing else is installed: no razor/pyzor/perl/python, no dcc package
 # (dccproc/cdcc, set-UID dcc, /var/dcc), no s6-overlay, no shell. gazor, gyzor
 # and gdcc are linked into the binary, which talks to the networks directly.
-ARG GO_VERSION=1.24
+ARG GO_VERSION=1.26
 
 # --- build stage: compile the static gozer binary (fully offline: deps are
 # vendored, so no module proxy / git fetch is needed) ---------------------------
